@@ -323,13 +323,9 @@ _orig_flip = pygame.display.flip
 def _scaled_flip():
     if _REAL_SCR is not None and _GAME_SURF is not None:
         rw, rh = _REAL_SCR.get_size()
-        sc = min(rw / float(W), rh / float(H))
-        vw, vh = max(1, int(W * sc)), max(1, int(H * sc))
-        vx, vy = (rw - vw) // 2, (rh - vh) // 2
-        _VP[:] = [vx, vy, vw, vh]
-        _REAL_SCR.fill((4, 6, 14))
+        _VP[:] = [0, 0, rw, rh]
         if _PIN_OPEN: _draw_pin(_GAME_SURF)
-        _REAL_SCR.blit(pygame.transform.smoothscale(_GAME_SURF, (vw, vh)), (vx, vy))
+        _REAL_SCR.blit(pygame.transform.smoothscale(_GAME_SURF, (rw, rh)), (0, 0))
     _orig_flip()
 pygame.display.flip = _scaled_flip
 class Game:
@@ -339,7 +335,7 @@ class Game:
         pygame.display.set_caption("NEON VOID: OVERDRIVE")
         self.clk = pygame.time.Clock()
         self.save = load_save()
-        self.nick_buf = self.save.get("player_name", ""); init_st = State.MENU if self.nick_buf else State.NAME_INPUT; self.state, self.prev_state, self.mode, self.clvl = init_st, init_st, "1v1", 1
+        self.nick_buf = self.save.get("player_name", ""); self.intro_t = 2.8; init_st = State.MENU if self.nick_buf else State.NAME_INPUT; self.state, self.prev_state, self.mode, self.clvl = init_st, init_st, "1v1", 1
         self.sel_mode, self.inspect_sid, self.box_res, self.box_anim = "1v1", "viper", None, 0.0
         self.fx, self.hitstop, self.rects, self.match, self.tr_delta = Effects(), 0.0, {}, None, 0
         self.t, self.shake, self.otime, self.mpos = 0.0, 0.0, 0.0, (0, 0)
@@ -493,6 +489,8 @@ class Game:
                 elif act == "settings": self.state = State.SETTINGS
                 elif act == "edit_nick": self.nick_buf = self.save.get("player_name", ""); self.state = State.NAME_INPUT
                 elif act == "save_nick" and self.nick_buf.strip(): self.save["player_name"] = self.nick_buf.strip()[:14]; write_save(self.save); self.state = State.MENU
+                elif act == "kb_del": self.nick_buf = self.nick_buf[:-1]
+                elif act.startswith("kb_") and len(self.nick_buf) < 14: self.nick_buf += act[3:]
                 elif act == "quests": self._check_daily(); self.state = State.QUESTS
                 elif act == "road": self.state = State.ROAD
                 elif act == "resume": self.state = State.PLAYING
@@ -784,7 +782,7 @@ class UI:
         elif g.state == State.MENU:
             L.blit(self.dim, (0, 0)); sid, kid = g.save["selected_ship"], g.save["selected_skin"]
             tot_tr = arena.total_trophies(g.save); cur_tr = g.save["trophies"].get(sid, 0); rk = arena.ship_rank(cur_tr); plv = g.save["power_lv"].get(sid, 1)
-            self.txt(L, "NEON VOID", self.f4, CYAN, center=(W//2, 58)); self.txt(L, f"COINS: {g.save['coins']} CR   |   TROPHIES: {tot_tr}", self.f2, YELLOW, center=(W//2, 102))
+            self.txt(L, "NEON VOID", self.f4, CYAN, center=(W//2, 52)); self.txt(L, "by Fl1kxz", self.f1, MAGENTA, center=(W//2, 82)); self.txt(L, f"COINS: {g.save['coins']} CR   |   TROPHIES: {tot_tr}", self.f2, YELLOW, center=(W//2, 102))
             rq = pygame.Rect(28, 28, 175, 44); self.btn(rq, "QUESTS", GREEN, rq.collidepoint(g.mpos)); g.rects["quests"] = rq
             rr = pygame.Rect(28, 82, 175, 44); self.btn(rr, "TROPHY ROAD", YELLOW, rr.collidepoint(g.mpos)); g.rects["road"] = rr
             rbw = pygame.Rect(28, 235, 190, 66); self.btn(rbw, f"BRAWLERS ({len(g.save['unlocked_ships'])}/26)", MAGENTA, rbw.collidepoint(g.mpos), "SKINS & UPGRADES"); g.rects["brawlers"] = rbw
@@ -915,10 +913,16 @@ class UI:
             for i, (act, lbl, c) in enumerate(btns):
                 r = pygame.Rect(W//2 - 145, 375 + i*75, 290, 56); self.btn(r, lbl, c, r.collidepoint(g.mpos)); g.rects[act] = r
         elif g.state == State.NAME_INPUT:
-            L.blit(self.dim, (0, 0)); self.txt(L, "ENTER YOUR NICKNAME", self.f4, CYAN, center=(W//2, 185)); self.txt(L, "VISIBLE IN 1v1 & 2v2 ARENA MATCHES", self.f1, GREY, center=(W//2, 232))
-            ib = pygame.Rect(W//2 - 210, 275, 420, 64); pygame.draw.rect(L, (14, 22, 44), ib, border_radius=10); pygame.draw.rect(L, YELLOW, ib, 3, border_radius=10)
-            cur = "_" if int(g.t * 2.5) % 2 == 0 else ""; self.txt(L, (g.nick_buf + cur) if g.nick_buf else ("TYPE NICK..." + cur), self.f3, WHITE if g.nick_buf else GREY, center=ib.center)
-            rok = pygame.Rect(W//2 - 130, 370, 260, 58); self.btn(rok, "CONFIRM", GREEN if g.nick_buf.strip() else GREY, rok.collidepoint(g.mpos)); g.rects["save_nick"] = rok
+            L.blit(self.dim, (0, 0)); self.txt(L, "ENTER YOUR NICKNAME", self.f4, CYAN, center=(W//2, 62)); self.txt(L, "NEON VOID  -  by Fl1kxz", self.f1, MAGENTA, center=(W//2, 102))
+            ib = pygame.Rect(W//2 - 220, 125, 440, 56); pygame.draw.rect(L, (14, 22, 44), ib, border_radius=10); pygame.draw.rect(L, YELLOW, ib, 3, border_radius=10)
+            cur = "_" if int(g.t * 2.5) % 2 == 0 else ""; self.txt(L, (g.nick_buf + cur) if g.nick_buf else ("TAP KEYS BELOW..." + cur), self.f3, WHITE if g.nick_buf else GREY, center=ib.center)
+            rows = ["1234567890", "QWERTYUIOP", "ASDFGHJKL_", "ZXCVBNM-"]
+            for ri, row in enumerate(rows):
+                rw_w = len(row) * 66 - 6; sx = W//2 - rw_w//2; ry = 200 + ri * 58
+                for ci, ch in enumerate(row):
+                    kr = pygame.Rect(sx + ci * 66, ry, 60, 50); pygame.draw.rect(L, (18, 28, 52), kr, border_radius=8); pygame.draw.rect(L, CYAN, kr, 2, border_radius=8); self.txt(L, ch, self.f2, WHITE, center=kr.center); g.rects["kb_" + ch] = kr
+            rdel = pygame.Rect(W//2 + 210, 374, 115, 50); self.btn(rdel, "DEL", RED, rdel.collidepoint(g.mpos)); g.rects["kb_del"] = rdel
+            rok = pygame.Rect(W//2 - 140, 446, 280, 56); self.btn(rok, "CONFIRM", GREEN if g.nick_buf.strip() else GREY, rok.collidepoint(g.mpos)); g.rects["save_nick"] = rok
         elif g.state == State.EXIT_CONFIRM:
             L.blit(self.dim, (0, 0)); self.txt(L, "EXIT GAME?", self.f4, RED, center=(W//2, 230))
             ry, rn = pygame.Rect(W//2 - 190, 340, 170, 58), pygame.Rect(W//2 + 20, 340, 170, 58)
@@ -942,6 +946,16 @@ class UI:
         if getattr(g,'q_toast',None):
             qn,qt=g.q_toast
             if qt>0: g.q_toast=(qn,qt-0.016); qp=min(1.0,(4.0-qt)*5.0,qt*4.0); x,y=W//2-200,int(-75+(92 if not getattr(g,'ach_toast',None) else 164)*qp); pygame.draw.rect(L,(10,34,26),(x,y,400,64),border_radius=10); pygame.draw.rect(L,GREEN,(x,y,400,64),2,border_radius=10); self.txt(L,'DAILY QUEST REWARD READY!',self.f1,GREEN,center=(W//2,y+20)); self.txt(L,qn,self.f2,WHITE,center=(W//2,y+44))
+        if getattr(g, "intro_t", 0) > 0:
+            g.intro_t = max(0.0, g.intro_t - 0.016); p_in = 1.0 - (g.intro_t / 2.8); L.fill((4, 6, 14))
+            for st in g.stars: pygame.draw.circle(L, st[3], (int(st[0]), int(st[1])), 2)
+            for k in range(3):
+                rad = int(60 + k * 48 + math.sin(g.t * 4 + k) * 10)
+                pygame.draw.circle(L, CYAN if k % 2 == 0 else MAGENTA, (W//2, H//2 - 20), rad, 2)
+            self.ship("overlord", CYAN, W//2, H//2 - 20)
+            self.txt(L, "NEON VOID", self.f4, CYAN, center=(W//2, H//2 - 145))
+            self.txt(L, "by Fl1kxz", self.f3, YELLOW if int(g.t * 6) % 2 == 0 else MAGENTA, center=(W//2, H//2 + 125))
+            bw = int(340 * min(1.0, p_in * 1.15)); pygame.draw.rect(L, (20, 30, 55), (W//2 - 170, H//2 + 168, 340, 8), border_radius=4); pygame.draw.rect(L, CYAN, (W//2 - 170, H//2 + 168, bw, 8), border_radius=4)
         ox, oy = (random.uniform(-g.shake, g.shake), random.uniform(-g.shake, g.shake)) if g.shake > 0.2 else (0, 0)
         sw, sh = g.scr.get_size(); g.scr.blit(L if (sw,sh)==(W,H) else pygame.transform.smoothscale(L, (sw, sh)), (int(ox*sw/W), int(oy*sh/H))); pygame.display.flip()
 
