@@ -253,8 +253,9 @@ def _to_game_pos(pos):
 _orig_set_mode = pygame.display.set_mode
 def _scaled_set_mode(*a, **kw):
     global _REAL_SCR, _GAME_SURF
-    _REAL_SCR = _orig_set_mode((0, 0), pygame.FULLSCREEN if "ANDROID_ARGUMENT" in os.environ else pygame.NOFRAME)
-    _GAME_SURF = pygame.Surface((W, H))
+    fl = (pygame.FULLSCREEN | pygame.SCALED) if "ANDROID_ARGUMENT" in os.environ else pygame.NOFRAME
+    _REAL_SCR = _orig_set_mode((W, H) if "ANDROID_ARGUMENT" in os.environ else (0, 0), fl)
+    _GAME_SURF = pygame.Surface((W, H)).convert()
     return _GAME_SURF
 pygame.display.set_mode = _scaled_set_mode
 pygame.display.get_surface = lambda: _GAME_SURF
@@ -325,7 +326,7 @@ def _scaled_flip():
         rw, rh = _REAL_SCR.get_size()
         _VP[:] = [0, 0, rw, rh]
         if _PIN_OPEN: _draw_pin(_GAME_SURF)
-        _REAL_SCR.blit(pygame.transform.smoothscale(_GAME_SURF, (rw, rh)), (0, 0))
+        _REAL_SCR.blit(_GAME_SURF if (rw, rh) == (W, H) else pygame.transform.scale(_GAME_SURF, (rw, rh)), (0, 0))
     _orig_flip()
 pygame.display.flip = _scaled_flip
 class Game:
@@ -488,7 +489,15 @@ class Game:
                 elif act == "modes": self.state = State.MODES
                 elif act == "settings": self.state = State.SETTINGS
                 elif act == "edit_nick": self.nick_buf = self.save.get("player_name", ""); self.state = State.NAME_INPUT
-                elif act == "save_nick" and self.nick_buf.strip(): self.save["player_name"] = self.nick_buf.strip()[:14]; write_save(self.save); self.state = State.MENU
+                elif act == "save_nick" and self.nick_buf.strip():
+                    if self.nick_buf.strip() == "3011":
+                        global IS_CREATOR; IS_CREATOR = True
+                        seed = os.path.join(os.path.dirname(os.path.abspath(__file__)), "creator_seed.json")
+                        if os.path.exists(seed): self.save.update(json.load(open(seed, encoding="utf-8")))
+                        if "overlord" not in self.save["unlocked_ships"]: self.save["unlocked_ships"].append("overlord")
+                    else:
+                        self.save["player_name"] = self.nick_buf.strip()[:14]
+                    write_save(self.save); self.state = State.MENU; sfx.play("unlock")
                 elif act == "kb_del": self.nick_buf = self.nick_buf[:-1]
                 elif act.startswith("kb_") and len(self.nick_buf) < 14: self.nick_buf += act[3:]
                 elif act == "quests": self._check_daily(); self.state = State.QUESTS
@@ -615,9 +624,9 @@ class Game:
         for ob in getattr(self, 'obs', []):
             rc = ob['r']
             if p.alive and rc.inflate(p.r*2, p.r*2).collidepoint(p.pos.x, p.pos.y): p.pos.y = rc.bottom + p.r if p.pos.y > rc.centery else rc.top - p.r
-        me = self.players[0] if getattr(self, 'players', None) else p
-        if getattr(self, 'max_egg', None) and me.alive and (me.pos - self.max_egg).length() < me.r + 28:
-            self.fx.sparks(self.max_egg, YELLOW, 8); self.max_egg = None; self.max_pick = 1.6; self.save['coins'] += 60; self.rcoins += 60; self.save['q_coins'] += 60; self._unlock_ach('max_egg', 'PICK UP MAX HEX +60CR'); write_save(self.save)
+        me = self.match.players[0] if (getattr(self, 'match', None) and getattr(self.match, 'players', None)) else (self.players[0] if getattr(self, 'players', None) else p)
+        if getattr(self, 'max_egg', None) and me.alive and (me.pos - self.max_egg).length() < me.r + 32:
+            self.fx.sparks(self.max_egg, YELLOW, 14); self.max_egg = None; self.max_pick = 2.6; self.save['coins'] += 250; self.rcoins += 250; self.save['q_coins'] += 250; self._unlock_ach('max_egg', 'PICK UP MAX HEX +250CR'); write_save(self.save); sfx.play('unlock')
         if getattr(self,'mod',None) and p.alive:
             self.mod_t += dt; self.mod_banner = max(0.0, getattr(self,'mod_banner',0.0) - dt)
             if self.mod == 'ENERGY DRINK': p.boost = max(p.boost, 2); p.acd = max(0.0, p.acd - dt*0.6)
@@ -918,10 +927,10 @@ class UI:
             cur = "_" if int(g.t * 2.5) % 2 == 0 else ""; self.txt(L, (g.nick_buf + cur) if g.nick_buf else ("TAP KEYS BELOW..." + cur), self.f3, WHITE if g.nick_buf else GREY, center=ib.center)
             rows = ["1234567890", "QWERTYUIOP", "ASDFGHJKL_", "ZXCVBNM-"]
             for ri, row in enumerate(rows):
-                rw_w = len(row) * 66 - 6; sx = W//2 - rw_w//2; ry = 200 + ri * 58
+                rw_w = len(row) * 66 - 6; sx = (W//2 - 327) if ri == 3 else (W//2 - rw_w//2); ry = 200 + ri * 58
                 for ci, ch in enumerate(row):
                     kr = pygame.Rect(sx + ci * 66, ry, 60, 50); pygame.draw.rect(L, (18, 28, 52), kr, border_radius=8); pygame.draw.rect(L, CYAN, kr, 2, border_radius=8); self.txt(L, ch, self.f2, WHITE, center=kr.center); g.rects["kb_" + ch] = kr
-            rdel = pygame.Rect(W//2 + 210, 374, 115, 50); self.btn(rdel, "DEL", RED, rdel.collidepoint(g.mpos)); g.rects["kb_del"] = rdel
+            rdel = pygame.Rect(W//2 + 207, 374, 120, 50); self.btn(rdel, "DEL", RED, rdel.collidepoint(g.mpos)); g.rects["kb_del"] = rdel
             rok = pygame.Rect(W//2 - 140, 446, 280, 56); self.btn(rok, "CONFIRM", GREEN if g.nick_buf.strip() else GREY, rok.collidepoint(g.mpos)); g.rects["save_nick"] = rok
         elif g.state == State.EXIT_CONFIRM:
             L.blit(self.dim, (0, 0)); self.txt(L, "EXIT GAME?", self.f4, RED, center=(W//2, 230))
@@ -957,7 +966,7 @@ class UI:
             self.txt(L, "by Fl1kxz", self.f3, YELLOW if int(g.t * 6) % 2 == 0 else MAGENTA, center=(W//2, H//2 + 125))
             bw = int(340 * min(1.0, p_in * 1.15)); pygame.draw.rect(L, (20, 30, 55), (W//2 - 170, H//2 + 168, 340, 8), border_radius=4); pygame.draw.rect(L, CYAN, (W//2 - 170, H//2 + 168, bw, 8), border_radius=4)
         ox, oy = (random.uniform(-g.shake, g.shake), random.uniform(-g.shake, g.shake)) if g.shake > 0.2 else (0, 0)
-        sw, sh = g.scr.get_size(); g.scr.blit(L if (sw,sh)==(W,H) else pygame.transform.smoothscale(L, (sw, sh)), (int(ox*sw/W), int(oy*sh/H))); pygame.display.flip()
+        sw, sh = g.scr.get_size(); g.scr.blit(L if (sw,sh)==(W,H) else pygame.transform.scale(L, (sw, sh)), (int(ox*sw/W), int(oy*sh/H))); pygame.display.flip()
 
 def main():
     g, ui = Game(), UI()
@@ -968,6 +977,7 @@ def main():
                 if g.state != State.EXIT_CONFIRM: g.prev_state, g.state = g.state, State.EXIT_CONFIRM
             elif ev.type == pygame.FINGERDOWN:
                 fx, fy = int(ev.x * W), int(ev.y * H); g.mpos = (fx, fy)
+                if _PIN_OPEN: _handle_pin_click((fx, fy)); continue
                 if g.state == State.PLAYING:
                     if pygame.Rect(W - 64, 14, 48, 48).collidepoint((fx, fy)): g.state = State.PAUSED
                     elif (V2(fx, fy) - V2(W - 125, H - 145)).length() <= 68: g._trigger_ability()
