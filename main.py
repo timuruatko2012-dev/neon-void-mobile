@@ -332,6 +332,9 @@ def _scaled_flip():
         _REAL_SCR.blit(pygame.transform.smoothscale(_GAME_SURF, (vw, vh)), (vx, vy))
     _orig_flip()
 pygame.display.flip = _scaled_flip
+class Game:
+    def __init__(self):
+        os.environ["SDL_VIDEO_WINDOW_POS"]="0,0"; pygame.init()
         self.is_fs = True; self.scr = pygame.display.set_mode((0, 0), pygame.FULLSCREEN if "ANDROID_ARGUMENT" in os.environ else pygame.NOFRAME); self.joy_fid, self.joy_base, self.joy_vec = None, V2(135, H - 145), V2(0, 0); self.secret_taps = 0
         pygame.display.set_caption("NEON VOID: OVERDRIVE")
         self.clk = pygame.time.Clock()
@@ -971,6 +974,8 @@ def main():
             elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1 and g.joy_fid == "mouse":
                 g.joy_fid = None; g.joy_vec = V2(0, 0); g.joy_base = V2(135, H - 145)
             elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 3 and g.state == State.PLAYING: g._trigger_ability()
+            elif ev.type == pygame.TEXTINPUT and getattr(g, "state", None) == State.NAME_INPUT:
+                if len(g.nick_buf) < 14: g.nick_buf += ev.text
             elif ev.type == pygame.KEYDOWN:
                 if ev.key == pygame.K_F11: g.is_fs = not getattr(g,'is_fs',True); g.scr = pygame.display.set_mode((0, 0) if g.is_fs else (W, H), pygame.NOFRAME if g.is_fs else pygame.RESIZABLE); _h = pygame.display.get_wm_info()['window']; ctypes.windll.user32.SetWindowLongW(_h, -16, 0x90000000 if g.is_fs else 0x10CF0000); ctypes.windll.user32.SetWindowPos(_h, 0, 0 if g.is_fs else 120, 0 if g.is_fs else 80, 0, 0, 0x0065)
                 if g.state == State.NAME_INPUT:
