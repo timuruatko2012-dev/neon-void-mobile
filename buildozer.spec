@@ -5,7 +5,7 @@ package.domain = com.neonvoid.arcade
 source.dir = .
 source.include_exts = py,png,jpg,json,wav,ogg
 version = 1.0.0
-requirements = python3==3.11.6,pygame
+requirements = hostpython3==3.11.6,python3==3.11.6,pygame
 orientation = landscape
 fullscreen = 1
 android.permissions = VIBRATE
