@@ -17,11 +17,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y git zip unzip autoconf automake libtool libltdl-dev pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev libsdl2-dev libsdl2-image-dev libsdl2-mixer-dev libsdl2-ttf-dev
           pip install --upgrade pip setuptools wheel
-          pip install buildozer cython==0.29.36 Pillow==9.5.0==9.5.0
+          pip install buildozer cython==0.29.36 Pillow==9.5.0
       - name: Build APK
         run: |
           if ! (yes | buildozer -v android debug > build.log 2>&1); then
-            grep -v "#     " build.log | tail -n 50
+            tail -n 60 build.log
             exit 1
           fi
       - uses: actions/upload-artifact@v4
