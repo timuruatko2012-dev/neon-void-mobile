@@ -239,6 +239,99 @@ class WaveManager:
 class Game:
     def __init__(self):
         os.environ['SDL_VIDEO_WINDOW_POS']='0,0'; pygame.init()
+_REAL_SCR = None
+_GAME_SURF = None
+_VP = [0, 0, W, H]
+_PIN_OPEN = False
+_PIN_BUF = ""
+_GAME_REF = None
+def _to_game_pos(pos):
+    vx, vy, vw, vh = _VP
+    gx = int((pos[0] - vx) * W / max(1, vw))
+    gy = int((pos[1] - vy) * H / max(1, vh))
+    return (max(0, min(W - 1, gx)), max(0, min(H - 1, gy)))
+_orig_set_mode = pygame.display.set_mode
+def _scaled_set_mode(*a, **kw):
+    global _REAL_SCR, _GAME_SURF
+    _REAL_SCR = _orig_set_mode((0, 0), pygame.FULLSCREEN if "ANDROID_ARGUMENT" in os.environ else pygame.NOFRAME)
+    _GAME_SURF = pygame.Surface((W, H))
+    return _GAME_SURF
+pygame.display.set_mode = _scaled_set_mode
+pygame.display.get_surface = lambda: _GAME_SURF
+_orig_get_pos = pygame.mouse.get_pos
+pygame.mouse.get_pos = lambda: _to_game_pos(_orig_get_pos())
+def _pin_rects():
+    keys = ["1","2","3","4","5","6","7","8","9","C","0","OK"]
+    res = []
+    bx0, by0 = W//2 - 135, H//2 - 60
+    for i, k in enumerate(keys):
+        r, c = divmod(i, 3)
+        res.append((k, pygame.Rect(bx0 + c*95, by0 + r*65, 82, 54)))
+    res.append(("X", pygame.Rect(W//2 + 135, H//2 - 155, 36, 36)))
+    return res
+def _draw_pin(surf):
+    ov = pygame.Surface((W, H), pygame.SRCALPHA); ov.fill((0, 0, 0, 195)); surf.blit(ov, (0, 0))
+    box = pygame.Rect(W//2 - 180, H//2 - 165, 360, 385)
+    pygame.draw.rect(surf, (14, 20, 38), box, border_radius=16)
+    pygame.draw.rect(surf, (0, 240, 255), box, 3, border_radius=16)
+    fnt = pygame.font.SysFont("arial", 28, bold=True)
+    t1 = fnt.render("CREATOR CODE", True, (0, 240, 255)); surf.blit(t1, t1.get_rect(center=(W//2, H//2 - 135)))
+    disp = pygame.Rect(W//2 - 135, H//2 - 110, 272, 40)
+    pygame.draw.rect(surf, (6, 10, 20), disp, border_radius=8); pygame.draw.rect(surf, (255, 40, 180), disp, 2, border_radius=8)
+    t2 = fnt.render("*" * len(_PIN_BUF), True, (255, 255, 255)); surf.blit(t2, t2.get_rect(center=disp.center))
+    for k, rc in _pin_rects():
+        col = (0, 180, 110) if k == "OK" else ((180, 50, 70) if k in ("C", "X") else (26, 36, 64))
+        pygame.draw.rect(surf, col, rc, border_radius=10); pygame.draw.rect(surf, (0, 240, 255), rc, 2, border_radius=10)
+        tk = fnt.render(k, True, (255, 255, 255)); surf.blit(tk, tk.get_rect(center=rc.center))
+def _handle_pin_click(pos):
+    global _PIN_OPEN, _PIN_BUF, IS_CREATOR
+    for k, rc in _pin_rects():
+        if rc.collidepoint(pos):
+            if k == "X": _PIN_OPEN = False; _PIN_BUF = ""
+            elif k == "C": _PIN_BUF = ""
+            elif k == "OK":
+                if _PIN_BUF == "3011" and _GAME_REF is not None:
+                    IS_CREATOR = True
+                    seed = os.path.join(os.path.dirname(os.path.abspath(__file__)), "creator_seed.json")
+                    if os.path.exists(seed): _GAME_REF.save.update(json.load(open(seed, encoding="utf-8")))
+                    if "overlord" not in _GAME_REF.save["unlocked_ships"]: _GAME_REF.save["unlocked_ships"].append("overlord")
+                    _GAME_REF.state = State.MENU; write_save(_GAME_REF.save); sfx.play("unlock")
+                _PIN_OPEN = False; _PIN_BUF = ""
+            else:
+                if len(_PIN_BUF) < 6: _PIN_BUF += k
+            return True
+    return True
+_orig_ev_get = pygame.event.get
+def _scaled_ev_get(*a, **kw):
+    evs = _orig_ev_get(*a, **kw); out = []
+    for ev in evs:
+        if hasattr(ev, "pos"):
+            try: ev.pos = _to_game_pos(ev.pos)
+            except Exception: pass
+        if hasattr(ev, "x") and hasattr(ev, "y") and _REAL_SCR is not None:
+            rw, rh = _REAL_SCR.get_size(); vx, vy, vw, vh = _VP
+            gx = (ev.x * rw - vx) * W / max(1, vw); gy = (ev.y * rh - vy) * H / max(1, vh)
+            try: ev.x = max(0.0, min(1.0, gx / float(W))); ev.y = max(0.0, min(1.0, gy / float(H)))
+            except Exception: pass
+        if _PIN_OPEN:
+            if ev.type == pygame.MOUSEBUTTONDOWN: _handle_pin_click(ev.pos)
+            continue
+        out.append(ev)
+    return out
+pygame.event.get = _scaled_ev_get
+_orig_flip = pygame.display.flip
+def _scaled_flip():
+    if _REAL_SCR is not None and _GAME_SURF is not None:
+        rw, rh = _REAL_SCR.get_size()
+        sc = min(rw / float(W), rh / float(H))
+        vw, vh = max(1, int(W * sc)), max(1, int(H * sc))
+        vx, vy = (rw - vw) // 2, (rh - vh) // 2
+        _VP[:] = [vx, vy, vw, vh]
+        _REAL_SCR.fill((4, 6, 14))
+        if _PIN_OPEN: _draw_pin(_GAME_SURF)
+        _REAL_SCR.blit(pygame.transform.smoothscale(_GAME_SURF, (vw, vh)), (vx, vy))
+    _orig_flip()
+pygame.display.flip = _scaled_flip
         self.is_fs = True; self.scr = pygame.display.set_mode((0, 0), pygame.FULLSCREEN if "ANDROID_ARGUMENT" in os.environ else pygame.NOFRAME); self.joy_fid, self.joy_base, self.joy_vec = None, V2(135, H - 145), V2(0, 0); self.secret_taps = 0
         pygame.display.set_caption("NEON VOID: OVERDRIVE")
         self.clk = pygame.time.Clock()

@@ -5,6 +5,8 @@ package.domain = com.neonvoid.arcade
 source.dir = .
 source.include_exts = py,png,jpg,json,wav,ogg
 version = 1.0.0
+icon.filename = %(source.dir)s/icon.png
+presplash.filename = %(source.dir)s/presplash.png
 requirements = hostpython3==3.10.14,python3==3.10.14,pygame
 orientation = landscape
 fullscreen = 1
