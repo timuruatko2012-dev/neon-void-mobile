@@ -5,13 +5,14 @@ package.domain = com.neonvoid.arcade
 source.dir = .
 source.include_exts = py,png,jpg,json,wav,ogg
 version = 1.0.0
-requirements = python3,pygame
+requirements = python3==3.11.6,pygame
 orientation = landscape
 fullscreen = 1
 android.permissions = VIBRATE
-android.api = 34
+android.api = 33
 android.minapi = 21
-android.archs = arm64-v8a, armeabi-v7a
+android.ndk = 25b
+android.archs = arm64-v8a
 android.allow_backup = True
 [buildozer]
 log_level = 2
