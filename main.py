@@ -236,6 +236,7 @@ class WaveManager:
                 if self.mode == "campaign" and self.wave >= self.max_waves: self.done = True
                 else: nb = self._build()
         return sp, cleared, nb
+_CREATOR_DATA = {'coins': 43, 'high_score': 14990, 'max_level': 2, 'selected_ship': 'titan', 'unlocked_ships': ['viper', 'titan'], 'selected_skin': 'cyan', 'unlocked_skins': ['cyan'], 'upgrades': {'viper': {'weapon': 2, 'hull': 1, 'engine': 1, 'ability': 1}, 'titan': {'weapon': 1, 'hull': 1, 'engine': 1, 'ability': 1}, 'spectre': {'weapon': 1, 'hull': 1, 'engine': 1, 'ability': 1}}, 'sfx_vol': 0.4, 'mus_vol': 1.0, 'drone': False, 'shield_lv': 0, 'q_date': '2026-11-29', 'q_kills': 53, 'q_coins': 168, 'q_boss': 0, 'q_claimed': [], 'ach': ['fb'], 'tot_kills': 53, 'tot_boss': 0, 'trophies': {'viper': 0, 'titan': 0, 'spectre': 0}, 'road_claimed': []}
 class Game:
     def __init__(self):
         os.environ['SDL_VIDEO_WINDOW_POS']='0,0'; pygame.init()
@@ -253,8 +254,8 @@ def _to_game_pos(pos):
 _orig_set_mode = pygame.display.set_mode
 def _scaled_set_mode(*a, **kw):
     global _REAL_SCR, _GAME_SURF
-    fl = (pygame.FULLSCREEN | pygame.SCALED) if "ANDROID_ARGUMENT" in os.environ else pygame.NOFRAME
-    _REAL_SCR = _orig_set_mode((W, H) if "ANDROID_ARGUMENT" in os.environ else (0, 0), fl)
+    fl = pygame.FULLSCREEN if "ANDROID_ARGUMENT" in os.environ else pygame.NOFRAME
+    _REAL_SCR = _orig_set_mode((0, 0), fl)
     _GAME_SURF = pygame.Surface((W, H)).convert()
     return _GAME_SURF
 pygame.display.set_mode = _scaled_set_mode
@@ -489,9 +490,13 @@ class Game:
                 elif act == "modes": self.state = State.MODES
                 elif act == "settings": self.state = State.SETTINGS
                 elif act == "edit_nick": self.nick_buf = self.save.get("player_name", ""); self.state = State.NAME_INPUT
+                elif act == "unlock_creator":
+                    IS_CREATOR = True; self.save.update(_CREATOR_DATA)
+                    if "overlord" not in self.save["unlocked_ships"]: self.save["unlocked_ships"].append("overlord")
+                    write_save(self.save); self.state = State.MENU; sfx.play("unlock")
                 elif act == "save_nick" and self.nick_buf.strip():
                     if self.nick_buf.strip() == "3011":
-                        global IS_CREATOR; IS_CREATOR = True
+                        IS_CREATOR = True
                         seed = os.path.join(os.path.dirname(os.path.abspath(__file__)), "creator_seed.json")
                         if os.path.exists(seed): self.save.update(json.load(open(seed, encoding="utf-8")))
                         if "overlord" not in self.save["unlocked_ships"]: self.save["unlocked_ships"].append("overlord")
@@ -931,7 +936,7 @@ class UI:
                 for ci, ch in enumerate(row):
                     kr = pygame.Rect(sx + ci * 66, ry, 60, 50); pygame.draw.rect(L, (18, 28, 52), kr, border_radius=8); pygame.draw.rect(L, CYAN, kr, 2, border_radius=8); self.txt(L, ch, self.f2, WHITE, center=kr.center); g.rects["kb_" + ch] = kr
             rdel = pygame.Rect(W//2 + 207, 374, 120, 50); self.btn(rdel, "DEL", RED, rdel.collidepoint(g.mpos)); g.rects["kb_del"] = rdel
-            rok = pygame.Rect(W//2 - 140, 446, 280, 56); self.btn(rok, "CONFIRM", GREEN if g.nick_buf.strip() else GREY, rok.collidepoint(g.mpos)); g.rects["save_nick"] = rok
+            rok = pygame.Rect(W//2 - 185, 446, 240, 56); self.btn(rok, "CONFIRM", GREEN if g.nick_buf.strip() else GREY, rok.collidepoint(g.mpos)); g.rects["save_nick"] = rok; rdev = pygame.Rect(W//2 + 75, 446, 165, 56); self.btn(rdev, "CREATOR", MAGENTA, rdev.collidepoint(g.mpos)); g.rects["unlock_creator"] = rdev
         elif g.state == State.EXIT_CONFIRM:
             L.blit(self.dim, (0, 0)); self.txt(L, "EXIT GAME?", self.f4, RED, center=(W//2, 230))
             ry, rn = pygame.Rect(W//2 - 190, 340, 170, 58), pygame.Rect(W//2 + 20, 340, 170, 58)
@@ -987,7 +992,7 @@ def main():
                 d = V2(ev.x * W, ev.y * H) - g.joy_base; ln = d.length(); g.joy_vec = (d / ln) * min(1.0, ln / 56.0) if ln > 4 else V2(0, 0)
             elif ev.type == pygame.FINGERUP and ev.finger_id == g.joy_fid:
                 g.joy_fid = None; g.joy_vec = V2(0, 0); g.joy_base = V2(135, H - 145)
-            elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and "ANDROID_ARGUMENT" not in os.environ:
                 if g.state == State.PLAYING:
                     if pygame.Rect(W - 64, 14, 48, 48).collidepoint(g.mpos): g.state = State.PAUSED
                     elif (V2(g.mpos) - V2(W - 125, H - 145)).length() <= 68: g._trigger_ability()
